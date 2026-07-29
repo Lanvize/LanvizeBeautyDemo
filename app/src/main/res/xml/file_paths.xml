@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- APK download dir: getExternalFilesDir(null)/download -->
+    <external-files-path
+        name="download"
+        path="download/" />
+</paths>

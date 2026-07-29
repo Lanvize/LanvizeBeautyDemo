@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!--
+      Android 12+ splash: show the app icon during cold start (covers blank window); splash bg matches home light tone.
+      windowBackground stays dark to avoid white flash when returning from the picker into the dark editor.
+    -->
+    <style name="Theme.LanvizeBeautyDemo" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:windowSplashScreenBackground">@color/splash_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+    </style>
+</resources>

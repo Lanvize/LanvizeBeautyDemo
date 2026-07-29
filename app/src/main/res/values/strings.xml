@@ -1,0 +1,204 @@
+<resources>
+    <!-- ============ App / Common ============ -->
+    <string name="app_name">Lanvize Beauty</string>
+    <string name="cfg_common_none">None</string>
+    <string name="common_back">Back</string>
+    <string name="common_compare">Compare original</string>
+
+    <!-- ============ BeautyConfig: Camera Tools ============ -->
+    <string name="cfg_tab_face">Face</string>
+    <string name="cfg_tab_makeup">Makeup</string>
+    <string name="cfg_tab_filter">Filter</string>
+    <string name="cfg_tab_effects">Effects</string>
+
+    <!-- ============ BeautyConfig: Panel SubTabs ============ -->
+    <string name="cfg_subtab_face_basic">Basic</string>
+    <string name="cfg_subtab_face_advanced">Advanced</string>
+    <string name="cfg_subtab_makeup_single">Single</string>
+    <string name="cfg_subtab_makeup_style">Style</string>
+    <string name="cfg_subtab_filter">Filter</string>
+    <string name="cfg_subtab_color">Color</string>
+    <string name="cfg_subtab_sticker">Sticker</string>
+    <string name="cfg_subtab_effects">Effects</string>
+    <string name="cfg_subtab_virtual">Virtual BG</string>
+
+    <!-- ============ BeautyConfig: Face (12) ============ -->
+    <string name="cfg_face_smooth">Smoothing</string>
+    <string name="cfg_face_white">Whitening</string>
+    <string name="cfg_face_ruddy">Ruddy</string>
+    <string name="cfg_face_thin_face">Thin Face</string>
+    <string name="cfg_face_big_eye">Big Eyes</string>
+    <string name="cfg_face_eye_distance">Eye Dist</string>
+    <string name="cfg_face_narrow_face">Narrow Face</string>
+    <string name="cfg_face_thin_chin">Chin</string>
+    <string name="cfg_face_thin_nose">Nose Slim</string>
+    <string name="cfg_face_long_nose">Long Nose</string>
+    <string name="cfg_face_mouth_size">Mouth</string>
+    <string name="cfg_face_teeth_whitening">Teeth</string>
+
+    <!-- ============ BeautyConfig: Style (7) ============ -->
+    <string name="cfg_style_fair_skinned">Fair</string>
+    <string name="cfg_style_sweet">Sweet</string>
+    <string name="cfg_style_temperament">Temperament</string>
+    <string name="cfg_style_flicker">Glitter</string>
+    <string name="cfg_style_pale_colored">Pale</string>
+    <string name="cfg_style_smoky_eyes">Smoky</string>
+
+    <!-- ============ BeautyConfig: Effects (19) ============ -->
+    <string name="cfg_effect_mirror">Mirror</string>
+    <string name="cfg_effect_soul_out">Soul Out</string>
+    <string name="cfg_effect_shake">Shake</string>
+    <string name="cfg_effect_shine_white">Shine White</string>
+    <string name="cfg_effect_glitch">Glitch</string>
+    <string name="cfg_effect_moire">Water Wave</string>
+    <string name="cfg_effect_zoom">Zoom</string>
+    <string name="cfg_effect_zoom_blur">Zoom Blur</string>
+    <string name="cfg_effect_mosaic">Mosaic</string>
+    <string name="cfg_effect_sketch">Sketch</string>
+    <string name="cfg_effect_toon">Cartoon</string>
+    <string name="cfg_effect_smooth_toon">Smooth Toon</string>
+    <string name="cfg_effect_edge_detection">Edge</string>
+    <string name="cfg_effect_split3">3-Split</string>
+    <string name="cfg_effect_split4">4-Split</string>
+    <string name="cfg_effect_split6">6-Split</string>
+    <string name="cfg_effect_split9">9-Split</string>
+    <string name="cfg_effect_nostalgia">Nostalgia</string>
+
+    <!-- ============ BeautyConfig: Color (9) ============ -->
+    <string name="cfg_color_hue">Hue</string>
+    <string name="cfg_color_tint">Tint</string>
+    <string name="cfg_color_temperature">Temp</string>
+    <string name="cfg_color_exposure">Exposure</string>
+    <string name="cfg_color_contrast">Contrast</string>
+    <string name="cfg_color_saturation">Saturation</string>
+    <string name="cfg_color_brightness">Brightness</string>
+    <string name="cfg_color_shadow">Shadow</string>
+    <string name="cfg_color_vignette">Vignette</string>
+
+    <!-- ============ BeautyConfig: Virtual BG (6) ============ -->
+    <string name="cfg_virtual_blur">Blur</string>
+    <string name="cfg_virtual_office">Office</string>
+    <string name="cfg_virtual_cafe">Cafe</string>
+    <string name="cfg_virtual_parlor">Living Room</string>
+    <string name="cfg_virtual_night">Night</string>
+
+    <!-- ============ BeautyConfig: Makeup Categories (6) ============ -->
+    <string name="cfg_makeup_cat_lipstick">Lipstick</string>
+    <string name="cfg_makeup_cat_blusher">Blusher</string>
+    <string name="cfg_makeup_cat_eyebrow">Eyebrow</string>
+    <string name="cfg_makeup_cat_eyeline">EyeLine</string>
+    <string name="cfg_makeup_cat_eyeshadow">EyeShadow</string>
+    <string name="cfg_makeup_cat_eyelash">EyeLash</string>
+
+    <!-- ============ BeautyConfig: Makeup Sub Options ============ -->
+    <!-- Shared: lipstick "Sweet Orange" and blush "Sweet Orange" use the same shade name -->
+    <string name="cfg_makeup_sub_sweet_orange">Sweet Orange</string>
+    <!-- Lipstick -->
+    <string name="cfg_makeup_sub_rose_bean">Rose Bean</string>
+    <string name="cfg_makeup_sub_coral">Coral</string>
+    <string name="cfg_makeup_sub_velvet_red">Velvet Red</string>
+    <string name="cfg_makeup_sub_rust_red">Rust Red</string>
+    <!-- Blusher -->
+    <string name="cfg_makeup_sub_apricot_pink">Apricot Pink</string>
+    <string name="cfg_makeup_sub_milk_orange">Milk Orange</string>
+    <string name="cfg_makeup_sub_peach">Peach</string>
+    <string name="cfg_makeup_sub_tipsy">Tipsy</string>
+    <!-- Eyebrow -->
+    <string name="cfg_makeup_sub_eyebrow_natural">Natural</string>
+    <string name="cfg_makeup_sub_eyebrow_thick_flat">Thick Flat</string>
+    <string name="cfg_makeup_sub_eyebrow_down_tail">Down Tail</string>
+    <string name="cfg_makeup_sub_eyebrow_distant">Distant</string>
+    <string name="cfg_makeup_sub_eyebrow_sword">Sword</string>
+    <string name="cfg_makeup_sub_eyebrow_feather">Feather</string>
+    <!-- EyeLine -->
+    <string name="cfg_makeup_sub_eyeline_natural">Natural</string>
+    <string name="cfg_makeup_sub_eyeline_playful">Playful</string>
+    <string name="cfg_makeup_sub_eyeline_sly">Sly</string>
+    <string name="cfg_makeup_sub_eyeline_elegant">Elegant</string>
+    <string name="cfg_makeup_sub_eyeline_wild">Wild</string>
+    <string name="cfg_makeup_sub_eyeline_shadow_plume">Shadow Plume</string>
+    <!-- EyeShadow -->
+    <string name="cfg_makeup_sub_shadow_mist_pink">Mist Pink</string>
+    <string name="cfg_makeup_sub_shadow_mocha_brown">Mocha Brown</string>
+    <string name="cfg_makeup_sub_shadow_glow_honey">Glow Honey</string>
+    <string name="cfg_makeup_sub_shadow_warm_tea">Warm Tea</string>
+    <string name="cfg_makeup_sub_shadow_energy_orange">Energy Orange</string>
+    <string name="cfg_makeup_sub_shadow_violet">Violet</string>
+    <string name="cfg_makeup_sub_shadow_delicate_rose">Delicate Rose</string>
+    <!-- EyeLash -->
+    <string name="cfg_makeup_sub_lash_natural">Natural</string>
+    <string name="cfg_makeup_sub_lash_gentle">Gentle</string>
+    <string name="cfg_makeup_sub_lash_curled">Curled</string>
+    <string name="cfg_makeup_sub_lash_long">Long</string>
+    <string name="cfg_makeup_sub_lash_dense">Dense</string>
+
+    <!-- ============ HomeContent Grid (8) ============ -->
+    <string name="home_grid_face">Beauty</string>
+    <string name="home_grid_makeup_single">Single Makeup</string>
+    <string name="home_grid_style">Full Style</string>
+    <string name="home_grid_filter">Filter</string>
+    <string name="home_grid_sticker">Sticker</string>
+    <string name="home_grid_effects">Effects</string>
+    <string name="home_grid_color">Color</string>
+    <string name="home_grid_virtual">Virtual BG</string>
+    <string name="home_badge_new">New</string>
+
+    <!-- ============ HomeContent: Fun Stickers (4) ============ -->
+    <string name="home_sticker_christmas_hat">Christmas Hat</string>
+    <string name="home_sticker_butterfly">Butterfly</string>
+    <string name="home_sticker_little_devil">Little Devil</string>
+    <string name="home_sticker_dance_hostess">Dancer</string>
+
+    <!-- ============ HomeScreen ============ -->
+    <string name="home_section_stickers">Fun Stickers</string>
+    <string name="home_section_style">Style Makeup</string>
+    <string name="home_entry_camera">Beauty Camera</string>
+    <string name="home_entry_editor">Edit Photo</string>
+    <string name="home_banner_desc">Beauty &amp; Makeup, Live Your Beauty</string>
+    <string name="home_sem_camera_entry">Beauty camera entry</string>
+    <string name="home_sem_editor_entry">Edit photo entry</string>
+
+    <!-- ============ BeautyPanelSheet ============ -->
+    <string name="panel_loading">Loading…</string>
+    <string name="panel_no_filters">No filters yet (network auth required)</string>
+    <string name="panel_no_stickers">No stickers yet (network auth required)</string>
+    <string name="panel_virtual_add">Add</string>
+    <string name="panel_virtual_edit">Edit</string>
+    <string name="panel_virtual_delete">Delete %1$s</string>
+    <string name="panel_enabled">Enabled</string>
+    <string name="panel_disabled">Disabled</string>
+    <string name="panel_action_reset">Reset</string>
+    <string name="panel_action_collapse">Collapse</string>
+    <string name="panel_slider_makeup">Makeup</string>
+    <string name="panel_slider_filter">Filter</string>
+    <string name="panel_undownloaded">Not downloaded</string>
+    <string name="panel_filter_download_failed">Filter download failed: %1$s</string>
+    <string name="panel_sticker_download_failed">Sticker download failed: %1$s</string>
+    <string name="panel_virtual_custom_name">Background %1$d</string>
+
+    <!-- ============ Camera ============ -->
+    <string name="camera_permission_title">Camera permission required for beauty preview</string>
+    <string name="camera_permission_grant">Grant Permission</string>
+    <string name="camera_flip">Flip</string>
+    <string name="camera_auth_authing">Initializing beauty engine…</string>
+    <string name="camera_auth_failed">Auth failed, showing original footage</string>
+
+    <!-- ============ Editor ============ -->
+    <string name="editor_saved_to_gallery">Saved to gallery</string>
+    <string name="editor_save_failed">Save failed</string>
+    <string name="editor_decode_failed">Image decode failed, please reselect</string>
+    <string name="editor_auth_failed">Auth failed, showing original image</string>
+    <string name="editor_gallery">Gallery</string>
+    <string name="editor_rotate">Rotate</string>
+    <string name="editor_flip">Flip</string>
+    <string name="editor_preview_cd">Edit preview</string>
+    <string name="editor_save_cd">Save</string>
+    <string name="editor_export_progress">Exporting %1$d%%</string>
+    <string name="editor_export_failed">Export failed: %1$s</string>
+    <string name="editor_export_failed_unknown">Export failed</string>
+
+    <!-- ============ Update Dialog ============ -->
+    <string name="update_new_version">New version (%1$s)</string>
+    <string name="update_download">Download</string>
+    <string name="update_skip">Skip</string>
+</resources>

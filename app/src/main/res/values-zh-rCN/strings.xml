@@ -1,0 +1,203 @@
+<resources>
+    <!-- ============ App / Common ============ -->
+    <string name="app_name">岚镜</string>
+    <string name="cfg_common_none">无</string>
+    <string name="common_back">返回</string>
+    <string name="common_compare">对比原图</string>
+
+    <!-- ============ BeautyConfig: Camera Tools ============ -->
+    <string name="cfg_tab_face">美颜</string>
+    <string name="cfg_tab_makeup">美妆</string>
+    <string name="cfg_tab_filter">滤镜</string>
+    <string name="cfg_tab_effects">特效</string>
+
+    <!-- ============ BeautyConfig: Panel SubTabs ============ -->
+    <string name="cfg_subtab_face_basic">基础</string>
+    <string name="cfg_subtab_face_advanced">高级</string>
+    <string name="cfg_subtab_makeup_single">单点妆</string>
+    <string name="cfg_subtab_makeup_style">风格妆</string>
+    <string name="cfg_subtab_filter">滤镜</string>
+    <string name="cfg_subtab_color">画质</string>
+    <string name="cfg_subtab_sticker">贴纸</string>
+    <string name="cfg_subtab_effects">特效</string>
+    <string name="cfg_subtab_virtual">虚拟背景</string>
+
+    <!-- ============ BeautyConfig: Face (12) ============ -->
+    <string name="cfg_face_smooth">磨皮</string>
+    <string name="cfg_face_white">美白</string>
+    <string name="cfg_face_ruddy">红润</string>
+    <string name="cfg_face_thin_face">瘦脸</string>
+    <string name="cfg_face_big_eye">大眼</string>
+    <string name="cfg_face_eye_distance">眼距</string>
+    <string name="cfg_face_narrow_face">窄脸</string>
+    <string name="cfg_face_thin_chin">下巴</string>
+    <string name="cfg_face_thin_nose">瘦鼻</string>
+    <string name="cfg_face_long_nose">长鼻</string>
+    <string name="cfg_face_mouth_size">嘴型</string>
+    <string name="cfg_face_teeth_whitening">白牙</string>
+
+    <!-- ============ BeautyConfig: Style (7) ============ -->
+    <string name="cfg_style_fair_skinned">白皙</string>
+    <string name="cfg_style_sweet">甜美</string>
+    <string name="cfg_style_temperament">气质</string>
+    <string name="cfg_style_flicker">微闪</string>
+    <string name="cfg_style_pale_colored">淡颜</string>
+    <string name="cfg_style_smoky_eyes">烟熏</string>
+
+    <!-- ============ BeautyConfig: Effects (19) ============ -->
+    <string name="cfg_effect_mirror">镜像</string>
+    <string name="cfg_effect_soul_out">灵魂出窍</string>
+    <string name="cfg_effect_shake">抖动</string>
+    <string name="cfg_effect_shine_white">闪白</string>
+    <string name="cfg_effect_glitch">毛刺</string>
+    <string name="cfg_effect_moire">水波</string>
+    <string name="cfg_effect_zoom">缩放</string>
+    <string name="cfg_effect_zoom_blur">模糊放大</string>
+    <string name="cfg_effect_mosaic">马赛克</string>
+    <string name="cfg_effect_sketch">素描</string>
+    <string name="cfg_effect_toon">油画</string>
+    <string name="cfg_effect_smooth_toon">平滑油画</string>
+    <string name="cfg_effect_edge_detection">浮雕描边</string>
+    <string name="cfg_effect_split3">3分屏</string>
+    <string name="cfg_effect_split4">4分屏</string>
+    <string name="cfg_effect_split6">6分屏</string>
+    <string name="cfg_effect_split9">9分屏</string>
+    <string name="cfg_effect_nostalgia">怀旧</string>
+
+    <!-- ============ BeautyConfig: Color (9) ============ -->
+    <string name="cfg_color_hue">色相</string>
+    <string name="cfg_color_tint">色调</string>
+    <string name="cfg_color_temperature">色温</string>
+    <string name="cfg_color_exposure">曝光</string>
+    <string name="cfg_color_contrast">对比度</string>
+    <string name="cfg_color_saturation">饱和度</string>
+    <string name="cfg_color_brightness">亮度</string>
+    <string name="cfg_color_shadow">阴影</string>
+    <string name="cfg_color_vignette">暗角</string>
+
+    <!-- ============ BeautyConfig: Virtual BG (6) ============ -->
+    <string name="cfg_virtual_blur">模糊</string>
+    <string name="cfg_virtual_office">办公室</string>
+    <string name="cfg_virtual_cafe">咖啡厅</string>
+    <string name="cfg_virtual_parlor">客厅</string>
+    <string name="cfg_virtual_night">夜景</string>
+
+    <!-- ============ BeautyConfig: Makeup Categories (6) ============ -->
+    <string name="cfg_makeup_cat_lipstick">口红</string>
+    <string name="cfg_makeup_cat_blusher">腮红</string>
+    <string name="cfg_makeup_cat_eyebrow">眉毛</string>
+    <string name="cfg_makeup_cat_eyeline">眼线</string>
+    <string name="cfg_makeup_cat_eyeshadow">眼影</string>
+    <string name="cfg_makeup_cat_eyelash">睫毛</string>
+
+    <!-- ============ BeautyConfig: Makeup Sub Options ============ -->
+    <string name="cfg_makeup_sub_sweet_orange">甜橘色</string>
+    <!-- Lipstick -->
+    <string name="cfg_makeup_sub_rose_bean">豆沙粉</string>
+    <string name="cfg_makeup_sub_coral">珊瑚色</string>
+    <string name="cfg_makeup_sub_velvet_red">丝绒红</string>
+    <string name="cfg_makeup_sub_rust_red">铁锈红</string>
+    <!-- Blusher -->
+    <string name="cfg_makeup_sub_apricot_pink">杏粉</string>
+    <string name="cfg_makeup_sub_milk_orange">奶橘</string>
+    <string name="cfg_makeup_sub_peach">蜜桃</string>
+    <string name="cfg_makeup_sub_tipsy">微醺</string>
+    <!-- Eyebrow -->
+    <string name="cfg_makeup_sub_eyebrow_natural">素眉</string>
+    <string name="cfg_makeup_sub_eyebrow_thick_flat">粗平眉</string>
+    <string name="cfg_makeup_sub_eyebrow_down_tail">落尾眉</string>
+    <string name="cfg_makeup_sub_eyebrow_distant">远山眉</string>
+    <string name="cfg_makeup_sub_eyebrow_sword">剑眉</string>
+    <string name="cfg_makeup_sub_eyebrow_feather">羽感眉</string>
+    <!-- EyeLine -->
+    <string name="cfg_makeup_sub_eyeline_natural">自然</string>
+    <string name="cfg_makeup_sub_eyeline_playful">俏皮</string>
+    <string name="cfg_makeup_sub_eyeline_sly">心机</string>
+    <string name="cfg_makeup_sub_eyeline_elegant">气质</string>
+    <string name="cfg_makeup_sub_eyeline_wild">野猫</string>
+    <string name="cfg_makeup_sub_eyeline_shadow_plume">墨羽</string>
+    <!-- EyeShadow -->
+    <string name="cfg_makeup_sub_shadow_mist_pink">粉雾海</string>
+    <string name="cfg_makeup_sub_shadow_mocha_brown">摩卡棕</string>
+    <string name="cfg_makeup_sub_shadow_glow_honey">微光蜜</string>
+    <string name="cfg_makeup_sub_shadow_warm_tea">暖茶棕</string>
+    <string name="cfg_makeup_sub_shadow_energy_orange">元气橙</string>
+    <string name="cfg_makeup_sub_shadow_violet">紫罗兰</string>
+    <string name="cfg_makeup_sub_shadow_delicate_rose">柔和玫瑰</string>
+    <!-- EyeLash -->
+    <string name="cfg_makeup_sub_lash_natural">自然</string>
+    <string name="cfg_makeup_sub_lash_gentle">温柔</string>
+    <string name="cfg_makeup_sub_lash_curled">卷翘</string>
+    <string name="cfg_makeup_sub_lash_long">纤长</string>
+    <string name="cfg_makeup_sub_lash_dense">浓密</string>
+
+    <!-- ============ HomeContent Grid (8) ============ -->
+    <string name="home_grid_face">美颜</string>
+    <string name="home_grid_makeup_single">单点美妆</string>
+    <string name="home_grid_style">风格整妆</string>
+    <string name="home_grid_filter">滤镜</string>
+    <string name="home_grid_sticker">贴纸</string>
+    <string name="home_grid_effects">特效</string>
+    <string name="home_grid_color">画质</string>
+    <string name="home_grid_virtual">虚拟背景</string>
+    <string name="home_badge_new">New</string>
+
+    <!-- ============ HomeContent: Fun Stickers (4) ============ -->
+    <string name="home_sticker_christmas_hat">圣诞帽</string>
+    <string name="home_sticker_butterfly">蝴蝶</string>
+    <string name="home_sticker_little_devil">小恶魔</string>
+    <string name="home_sticker_dance_hostess">舞女</string>
+
+    <!-- ============ HomeScreen ============ -->
+    <string name="home_section_stickers">趣味贴纸</string>
+    <string name="home_section_style">风格美妆</string>
+    <string name="home_entry_camera">美颜相机</string>
+    <string name="home_entry_editor">编辑照片</string>
+    <string name="home_banner_desc">美颜美妆，用美妆诠释生活</string>
+    <string name="home_sem_camera_entry">美颜相机入口</string>
+    <string name="home_sem_editor_entry">编辑照片入口</string>
+
+    <!-- ============ BeautyPanelSheet ============ -->
+    <string name="panel_loading">加载中…</string>
+    <string name="panel_no_filters">暂无滤镜（需联网鉴权）</string>
+    <string name="panel_no_stickers">暂无贴纸（需联网鉴权）</string>
+    <string name="panel_virtual_add">添加</string>
+    <string name="panel_virtual_edit">编辑</string>
+    <string name="panel_virtual_delete">删除%1$s</string>
+    <string name="panel_enabled">已开启</string>
+    <string name="panel_disabled">已关闭</string>
+    <string name="panel_action_reset">重置</string>
+    <string name="panel_action_collapse">收起</string>
+    <string name="panel_slider_makeup">妆容</string>
+    <string name="panel_slider_filter">滤镜</string>
+    <string name="panel_undownloaded">未下载</string>
+    <string name="panel_filter_download_failed">滤镜下载失败：%1$s</string>
+    <string name="panel_sticker_download_failed">贴纸下载失败：%1$s</string>
+    <string name="panel_virtual_custom_name">背景%1$d</string>
+
+    <!-- ============ Camera ============ -->
+    <string name="camera_permission_title">需要相机权限才能开启美颜预览</string>
+    <string name="camera_permission_grant">授予权限</string>
+    <string name="camera_flip">翻转</string>
+    <string name="camera_auth_authing">美颜初始化中…</string>
+    <string name="camera_auth_failed">美颜鉴权失败，仅显示原始画面</string>
+
+    <!-- ============ Editor ============ -->
+    <string name="editor_saved_to_gallery">已保存到相册</string>
+    <string name="editor_save_failed">保存失败</string>
+    <string name="editor_decode_failed">图片解码失败，请重新选择</string>
+    <string name="editor_auth_failed">美颜鉴权失败，仅显示原图</string>
+    <string name="editor_gallery">相册</string>
+    <string name="editor_rotate">旋转</string>
+    <string name="editor_flip">翻转</string>
+    <string name="editor_preview_cd">编辑预览</string>
+    <string name="editor_save_cd">保存</string>
+    <string name="editor_export_progress">导出中 %1$d%%</string>
+    <string name="editor_export_failed">导出失败：%1$s</string>
+    <string name="editor_export_failed_unknown">导出失败</string>
+
+    <!-- ============ Update Dialog ============ -->
+    <string name="update_new_version">新版本(%1$s)</string>
+    <string name="update_download">下载</string>
+    <string name="update_skip">跳过版本</string>
+</resources>
