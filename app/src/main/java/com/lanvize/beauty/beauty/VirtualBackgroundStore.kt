@@ -43,7 +43,8 @@ object VirtualBackgroundStore {
     }
 
     /**
-     * Copy [uri] to internal storage and append to index; returns new entry. Null on failure (unreadable source).
+     * Copy [uri] to internal storage and append to index; returns new entry.
+     * Null on failure (unreadable source, or a copy the platform decoder cannot read).
      * Name auto-generated from existing count via localized string resource.
      */
     fun add(context: Context, uri: Uri): Entry? {
@@ -56,6 +57,10 @@ object VirtualBackgroundStore {
             } ?: return null
         }.isSuccess
         if (!ok || !target.exists()) return null
+        if (decodeBounds(target.absolutePath).outWidth <= 0) {
+            target.delete()
+            return null
+        }
 
         val existing = loadEntries(context)
         val entry = Entry(
@@ -83,16 +88,31 @@ object VirtualBackgroundStore {
     /**
      * Decode entry image to Bitmap (for `VirtualSource.create` and thumbnail reuse).
      * Downsampled so longest edge is within [maxEdge] to limit memory use.
+     * Null when the file is missing or not a decodable image.
      */
-    fun decodeBitmap(file: String, maxEdge: Int = 1080): Bitmap {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(file, bounds)
+    fun decodeBitmap(file: String, maxEdge: Int = 1080): Bitmap? {
+        val bounds = decodeBounds(file)
         val longest = max(bounds.outWidth, bounds.outHeight)
+        if (longest <= 0) return null
         var sample = 1
         while (longest / sample > maxEdge) sample *= 2
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
         return BitmapFactory.decodeFile(file, opts)
     }
+
+    /**
+     * Bitmap for `VirtualSource.create`: the SDK requires a non-null Bitmap and re-applies its current
+     * source on every enable, which can happen after the entry file was deleted. Falls back to a 1x1
+     * transparent bitmap so a stale source cannot crash the SDK render path.
+     */
+    fun decodeSourceBitmap(file: String): Bitmap =
+        decodeBitmap(file) ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+
+    private fun decodeBounds(file: String): BitmapFactory.Options =
+        BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+            BitmapFactory.decodeFile(file, this)
+        }
 
     private fun persist(context: Context, entries: List<Entry>) {
         val arr = JSONArray()

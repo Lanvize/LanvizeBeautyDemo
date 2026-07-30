@@ -470,13 +470,14 @@ class BeautyCameraViewModel(
         if (!option.deletable) return
         val appContext = context.applicationContext
         viewModelScope.launch {
+            // Drop the SDK's reference to this background before deleting its file: the SDK re-applies its
+            // current source on every setEnable/setVirtualType, and decoding a deleted file would crash it.
+            if (_panel.value.selectedVirtualId == option.id) {
+                selectVirtual(BeautyConfig.builtinVirtualOptions.first())
+            }
             withContext(Dispatchers.IO) { VirtualBackgroundStore.remove(appContext, option.id) }
             val options = buildVirtualOptions(appContext)
-            val removingSelected = _panel.value.selectedVirtualId == option.id
             _panel.update { it.copy(virtualOptions = options) }
-            if (removingSelected) {
-                selectVirtual(options.first())
-            }
         }
     }
 
@@ -491,7 +492,7 @@ class BeautyCameraViewModel(
                     thumbFile = entry.file,
                     deletable = true,
                     filled = true,
-                ) { BeautyVirtualType.Custom(VirtualSource.create { VirtualBackgroundStore.decodeBitmap(entry.file) }) }
+                ) { BeautyVirtualType.Custom(VirtualSource.create { VirtualBackgroundStore.decodeSourceBitmap(entry.file) }) }
             }
             BeautyConfig.builtinVirtualOptions + custom
         }
