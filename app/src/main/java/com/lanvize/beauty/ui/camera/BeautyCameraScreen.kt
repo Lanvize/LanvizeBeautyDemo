@@ -75,7 +75,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lanvize.beauty.R
 import com.lanvize.beauty.beauty.AuthState
 import com.lanvize.beauty.beauty.BeautyConfig
+import com.lanvize.beauty.beauty.BeautyManager
 import com.lanvize.beauty.render.BeautyRenderer
+import com.lanvize.beauty.render.TextureBeautyRenderer
 import com.lanvize.beauty.ui.beauty.BeautyEntryBar
 import com.lanvize.beauty.ui.common.debouncedClickable
 import com.lanvize.beauty.ui.common.rememberDebouncedClick
@@ -89,6 +91,10 @@ private const val CAMERA_OPEN_DELAY_MS = 300L
 
 /**
  * Beauty camera main screen: GL live preview + top bar (back/flip) + bottom toolbar + center shutter + beauty panel.
+ *
+ * I/O path is selected by [BeautyManager.useTexture]:
+ * - false: Camera2 ImageReader → I420 buffer in/out ([BeautyRenderer]).
+ * - true: Camera2 SurfaceTexture → OES texture in/out ([TextureBeautyRenderer]).
  *
  * Supports deep-link args: [initialPanel] opens a panel on entry (null = no auto-open, R4a),
  * [initialStyle] pre-selects a style in the style panel. Deep-link side effects guarded by one-time consumption + permission gate (KTD#2).
@@ -104,6 +110,7 @@ fun BeautyCameraScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val panel by viewModel.panel.collectAsState()
     val authState by viewModel.authState.collectAsState()
+    val useTexture = BeautyManager.useTexture()
 
     var hasCameraPermission by remember {
         mutableStateOf(
@@ -204,7 +211,9 @@ fun BeautyCameraScreen(
 
         TopBar(
             onBack = onBack,
-            onFlip = { BeautyRenderer.switchCamera() },
+            onFlip = {
+                if (useTexture) TextureBeautyRenderer.switchCamera() else BeautyRenderer.switchCamera()
+            },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth(),
@@ -222,7 +231,11 @@ fun BeautyCameraScreen(
         val flashScope = rememberCoroutineScope()
         val shutter: @Composable () -> Unit = {
             ShutterButton(enabled = hasCameraPermission) {
-                BeautyRenderer.takePhoto(context.applicationContext)
+                if (useTexture) {
+                    TextureBeautyRenderer.takePhoto(context.applicationContext)
+                } else {
+                    BeautyRenderer.takePhoto(context.applicationContext)
+                }
                 flashScope.launch {
                     flashAlpha.snapTo(0.85f)
                     flashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 280))
@@ -250,7 +263,7 @@ fun BeautyCameraScreen(
                     controller = viewModel,
                     onCollapse = viewModel::closePanel,
                     center = shutter,
-                    trailing = { CompareButton() },
+                    trailing = { CompareButton(useTexture = useTexture) },
                 )
             } else {
                 BeautyEntryBar(
@@ -289,11 +302,13 @@ private fun CameraPreview(modifier: Modifier = Modifier) {
             .aspectRatio(aspectRatio)
     }
 
+    val useTexture = BeautyManager.useTexture()
+
     AndroidView(
         modifier = previewModifier,
         factory = { ctx ->
             GLSurfaceView(ctx).also { view ->
-                BeautyRenderer.init(view)
+                if (useTexture) TextureBeautyRenderer.init(view) else BeautyRenderer.init(view)
                 glView = view
             }
         },
@@ -303,25 +318,34 @@ private fun CameraPreview(modifier: Modifier = Modifier) {
     LaunchedEffect(glView) {
         val view = glView ?: return@LaunchedEffect
         delay(CAMERA_OPEN_DELAY_MS)
-        BeautyRenderer.openCamera { w, h ->
+        val onOpen: (Int, Int) -> Unit = { w, h ->
             if (w > 0 && h > 0) {
                 view.post { aspectRatio = w.toFloat() / h.toFloat() }
             }
+        }
+        if (useTexture) {
+            TextureBeautyRenderer.openCamera(onOpen)
+        } else {
+            BeautyRenderer.openCamera(onOpen)
         }
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> BeautyRenderer.resume()
-                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> BeautyRenderer.pause()
+                androidx.lifecycle.Lifecycle.Event.ON_RESUME -> {
+                    if (useTexture) TextureBeautyRenderer.resume() else BeautyRenderer.resume()
+                }
+                androidx.lifecycle.Lifecycle.Event.ON_PAUSE -> {
+                    if (useTexture) TextureBeautyRenderer.pause() else BeautyRenderer.pause()
+                }
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            BeautyRenderer.closeCamera()
+            if (useTexture) TextureBeautyRenderer.closeCamera() else BeautyRenderer.closeCamera()
         }
     }
 }
@@ -404,18 +428,26 @@ private fun ShutterButton(enabled: Boolean, onShutter: () -> Unit) {
 
 /** Long-press compare: disable all beauty (render raw frames) while pressed, restore settings when released. */
 @Composable
-private fun CompareButton() {
+private fun CompareButton(useTexture: Boolean) {
     Icon(
         Icons.Filled.Compare,
         contentDescription = stringResource(R.string.common_compare),
         tint = Color.White,
         modifier = Modifier
             .size(24.dp)
-            .pointerInput(Unit) {
+            .pointerInput(useTexture) {
                 detectTapGestures(onPress = {
-                    BeautyRenderer.setComparing(true)
+                    if (useTexture) {
+                        TextureBeautyRenderer.setComparing(true)
+                    } else {
+                        BeautyRenderer.setComparing(true)
+                    }
                     tryAwaitRelease()
-                    BeautyRenderer.setComparing(false)
+                    if (useTexture) {
+                        TextureBeautyRenderer.setComparing(false)
+                    } else {
+                        BeautyRenderer.setComparing(false)
+                    }
                 })
             },
     )

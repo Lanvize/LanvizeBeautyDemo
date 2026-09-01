@@ -3,6 +3,7 @@ package com.lanvize.beauty.render
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.ImageFormat
+import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
@@ -15,7 +16,10 @@ import android.view.Surface
 import android.view.WindowManager
 
 /**
- * Camera2 capture helper: outputs YUV_420_888 frames.
+ * Camera2 capture helper.
+ *
+ * - Default: [ImageReader] YUV_420_888 for the I420 buffer beauty camera.
+ * - When a [SurfaceTexture] is passed, frames go to an OES preview Surface for the texture camera.
  */
 @SuppressLint("MissingPermission")
 class CameraHelper(
@@ -31,7 +35,13 @@ class CameraHelper(
     private var handler: Handler? = null
     private var cameraId: String = ""
     private var rotation = 0
+    /** Raw [CameraCharacteristics.SENSOR_ORIENTATION] (90/270), for WebRTC-style ST undo. */
+    private var sensorOrientation = 90
     private var isFrontCamera = true
+    private var previewSurface: Surface? = null
+    private var previewTexture: SurfaceTexture? = null
+    private var captureWidth = 0
+    private var captureHeight = 0
 
     init {
         cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
@@ -44,11 +54,21 @@ class CameraHelper(
      * Open camera. Heavy sync work (enumerate, characteristics, resolution, ImageReader) runs on
      * camera [HandlerThread] to avoid blocking main thread during page enter + nav animation.
      */
-    fun startCamera(requestedWidth: Int, requestedHeight: Int, onOpen: () -> Unit) {
-        handler?.post { startCameraInternal(requestedWidth, requestedHeight, onOpen) }
+    fun startCamera(
+        requestedWidth: Int,
+        requestedHeight: Int,
+        previewTexture: SurfaceTexture? = null,
+        onOpen: () -> Unit,
+    ) {
+        handler?.post { startCameraInternal(requestedWidth, requestedHeight, previewTexture, onOpen) }
     }
 
-    private fun startCameraInternal(requestedWidth: Int, requestedHeight: Int, onOpen: () -> Unit) {
+    private fun startCameraInternal(
+        requestedWidth: Int,
+        requestedHeight: Int,
+        previewTexture: SurfaceTexture?,
+        onOpen: () -> Unit,
+    ) {
         try {
             // Clear stale session/ImageReader (e.g. after system reclaim left cameraDevice null) to avoid leaks
             stopCamera()
@@ -66,14 +86,23 @@ class CameraHelper(
             if (cameraId.isEmpty()) {
                 cameraId = cameraIds[0]
             }
+            // Write orientation first so preview is not sideways if WindowManager fails before onOpened.
+            sensorOrientation = readSensorOrientation(cameraId)
+            rotation = getFinalRotation(cameraId)
 
             val desiredWidth = requestedWidth
             val desiredHeight = requestedHeight
 
             val characteristics = cameraManager?.getCameraCharacteristics(cameraId)!!
+            this.previewTexture = previewTexture
             val streamConfigurations =
                 characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)!!
-            val outputSizes = streamConfigurations.getOutputSizes(ImageFormat.YUV_420_888)
+            val outputSizes = if (previewTexture != null) {
+                streamConfigurations.getOutputSizes(SurfaceTexture::class.java)
+                    ?: streamConfigurations.getOutputSizes(ImageFormat.YUV_420_888)
+            } else {
+                streamConfigurations.getOutputSizes(ImageFormat.YUV_420_888)
+            }
 
             var selectedSize = outputSizes[0]
             var minDiff = Int.MAX_VALUE
@@ -87,15 +116,25 @@ class CameraHelper(
 
             val width = selectedSize.width
             val height = selectedSize.height
+            captureWidth = width
+            captureHeight = height
 
-            imageReader = ImageReader.newInstance(width, height, ImageFormat.YUV_420_888, 1)
-            imageReader?.setOnImageAvailableListener({ reader ->
-                val image = reader.acquireLatestImage()
-                if (image != null) {
-                    onImage(image, image.width, image.height, rotation, isFrontCamera)
-                    image.close()
-                }
-            }, handler)
+            if (previewTexture != null) {
+                previewTexture.setDefaultBufferSize(width, height)
+                previewSurface = Surface(previewTexture)
+            } else {
+                imageReader = ImageReader.newInstance(width, height, ImageFormat.YUV_420_888, 1)
+                imageReader?.setOnImageAvailableListener({ reader ->
+                    val image = reader.acquireLatestImage()
+                    if (image != null) {
+                        try {
+                            onImage(image, image.width, image.height, rotation, isFrontCamera)
+                        } finally {
+                            image.close()
+                        }
+                    }
+                }, handler)
+            }
 
             cameraManager?.openCamera(cameraId, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
@@ -122,7 +161,7 @@ class CameraHelper(
 
     private fun createCaptureSession() {
         val camera = cameraDevice ?: return
-        val surface = imageReader?.surface ?: return
+        val surface = previewSurface ?: imageReader?.surface ?: return
 
         try {
             camera.createCaptureSession(
@@ -158,9 +197,14 @@ class CameraHelper(
         }
     }
 
-    fun toggleCamera(width: Int, height: Int, onOpen: () -> Unit) {
+    fun toggleCamera(
+        width: Int,
+        height: Int,
+        previewTexture: SurfaceTexture? = null,
+        onOpen: () -> Unit,
+    ) {
         isFrontCamera = !isFrontCamera
-        startCamera(width, height, onOpen)
+        startCamera(width, height, previewTexture, onOpen)
     }
 
     fun stopCamera() {
@@ -170,9 +214,20 @@ class CameraHelper(
         cameraDevice = null
         imageReader?.close()
         imageReader = null
+        previewSurface?.release()
+        previewSurface = null
+        previewTexture = null
     }
 
     fun isFrontCamera(): Boolean = isFrontCamera
+
+    fun getRotation(): Int = rotation
+
+    /** Raw sensor orientation degrees (not combined with display rotation). */
+    fun getSensorOrientation(): Int = sensorOrientation
+
+    fun getCaptureSize(): Pair<Int, Int>? =
+        if (captureWidth > 0 && captureHeight > 0) captureWidth to captureHeight else null
 
     /** Whether camera is still open. System reclaim clears it via onDisconnected/onError. */
     fun isCameraActive(): Boolean = cameraDevice != null
@@ -194,26 +249,27 @@ class CameraHelper(
         }
     }
 
+    private fun readSensorOrientation(cameraId: String): Int {
+        return try {
+            val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+            val characteristics = cameraManager.getCameraCharacteristics(cameraId)
+            characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+        } catch (e: Exception) {
+            e.printStackTrace()
+            90
+        }
+    }
+
     /**
      * Final rotation for preview/capture, adjusted for screen orientation.
+     * Matches WebRTC Camera2Session.getFrameOrientation().
      */
     private fun getFinalRotation(cameraId: String): Int {
         return try {
             val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
             val characteristics = cameraManager.getCameraCharacteristics(cameraId)
-
-            val sensorOrientation = getSensorOrientation(cameraId)
-            @Suppress("DEPRECATION")
-            val screenRotation = windowManager.defaultDisplay.rotation
-            val displayRotation = when (screenRotation) {
-                Surface.ROTATION_0 -> 0
-                Surface.ROTATION_90 -> 90
-                Surface.ROTATION_180 -> 180
-                Surface.ROTATION_270 -> 270
-                else -> 0
-            }
-
+            val sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+            val displayRotation = currentDisplayRotation()
             val isFront =
                 characteristics.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_FRONT
             if (isFront) {
@@ -223,20 +279,22 @@ class CameraHelper(
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            0
+            90
         }
     }
 
-    /**
-     * Sensor fixed orientation in degrees (hardware constant).
-     */
-    private fun getSensorOrientation(cameraId: String): Int {
+    private fun currentDisplayRotation(): Int {
         return try {
-            val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            val characteristics = cameraManager.getCameraCharacteristics(cameraId)
-            characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
-        } catch (e: Exception) {
-            e.printStackTrace()
+            val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            @Suppress("DEPRECATION")
+            when (windowManager.defaultDisplay.rotation) {
+                Surface.ROTATION_0 -> 0
+                Surface.ROTATION_90 -> 90
+                Surface.ROTATION_180 -> 180
+                Surface.ROTATION_270 -> 270
+                else -> 0
+            }
+        } catch (_: Exception) {
             0
         }
     }
