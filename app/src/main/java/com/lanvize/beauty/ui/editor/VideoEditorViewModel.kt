@@ -2,12 +2,18 @@ package com.lanvize.beauty.ui.editor
 
 import android.content.Context
 import android.net.Uri
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.view.Surface
 import androidx.lifecycle.ViewModel
 import com.lanvize.beauty.R
 import com.lanvize.beauty.beauty.BeautyConfig
 import com.lanvize.beauty.beauty.BeautyManager
+import com.lanvize.beauty.render.TextureRenderer
 import com.lanvize.beauty.render.VideoAudioPlayer
 import com.lanvize.beauty.render.VideoBeautyDecoder
+import com.lanvize.beauty.render.VideoEncodeEgl
+import com.lanvize.beauty.render.VideoTextureProcessor
 import com.lanvize.beauty.ui.beauty.BeautyPanelController
 import com.lanvize.beauty.ui.beauty.BeautyPanelUiState
 import com.lanvize.beauty.ui.camera.BeautyCameraViewModel
@@ -20,6 +26,9 @@ import com.qv.beauty.api.style.BeautyStyleType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** Video export state: idle / exporting (with progress) / done (saved name) / error (message). */
 sealed interface ExportState {
@@ -35,8 +44,10 @@ sealed interface ExportState {
  *
  * - Panel state and eight capabilities reuse [BeautyCameraViewModel] (same [BeautyManager] singleton);
  *   video reads SDK global params per frame; panel changes apply on next frame — **no** static reprocess like photos.
- * - Preview (loop) and export (re-encode) share the SDK beauty pipeline; cannot call `processI420` /
- *   `processImage` concurrently — stop preview before export, resume after.
+ * - I/O path follows [BeautyManager.useTexture]:
+ *   - `false`: I420 buffer in/out (`processI420` / `processImage`).
+ *   - `true`: SurfaceTexture OES → `processTexture` on the GL thread.
+ * - Preview and export share the SDK beauty pipeline — stop preview before export, resume after.
  */
 class VideoEditorViewModel internal constructor(
     private val delegate: BeautyCameraViewModel,
@@ -46,6 +57,7 @@ class VideoEditorViewModel internal constructor(
 
     override val panel: StateFlow<BeautyPanelUiState> = delegate.panel
     val authState = BeautyManager.authState
+    val textureProcessor: VideoTextureProcessor by lazy { VideoTextureProcessor() }
 
     private val _previewSize = MutableStateFlow<Pair<Int, Int>?>(null)
     val previewSize: StateFlow<Pair<Int, Int>?> = _previewSize.asStateFlow()
@@ -59,22 +71,42 @@ class VideoEditorViewModel internal constructor(
     private var appContext: Context? = null
     private var currentUri: Uri? = null
     private var frameSink: ((ByteArray, Int, Int) -> Unit)? = null
+    private var decodeSurface: Surface? = null
+    private var glView: GLSurfaceView? = null
+    private var textureRenderer: TextureRenderer? = null
+    private val exportTexMatrix = FloatArray(16)
+    @Volatile
+    private var exporting = false
 
-    // User geometry transform (stacked on SDK rotation/mirror; same for preview and export)
+    // User geometry transform (stacked on file/SDK rotation/mirror; same for preview and export)
     private var rotationDeg = 0
     private var mirrored = false
+    private var fileRotation = 0
 
     // Long-press compare state (decoder is recreated on preview restart; keep and restore in VM)
     private var comparing = false
 
-    /** Long-press compare: forwarded to decoder so preview shows raw / beautified from next frame. */
+    private fun useTexture(): Boolean = BeautyManager.useTexture()
+
+    fun isExporting(): Boolean = exporting
+
+    fun notifySurfaceFrame() {
+        decoder?.notifySurfaceFrame()
+    }
+
+    /** Long-press compare: texture skips processTexture; buffer shows raw I420 from next frame. */
     fun setComparing(enable: Boolean) {
         comparing = enable
-        decoder?.setComparing(enable)
+        if (useTexture()) {
+            textureProcessor.comparing = enable
+            glView?.requestRender()
+        } else {
+            decoder?.setComparing(enable)
+        }
     }
 
     /**
-     * Start preview: enable beauty + hydrate panel from SDK, output beautified frames via [onFrame] (worker thread).
+     * Buffer preview: enable beauty + hydrate panel, output beautified I420 via [onFrame] (worker thread).
      * Idempotent on repeat (e.g. recomposition): no restart if already previewing the same uri.
      */
     fun startPreview(context: Context, uri: Uri, onFrame: (ByteArray, Int, Int) -> Unit) {
@@ -84,7 +116,29 @@ class VideoEditorViewModel internal constructor(
         currentUri = uri
         BeautyManager.setBeautyEnable(true)
         delegate.hydrateFromSdk()
-        // Start audio first (master clock), then video, so frames align to sound
+        startAudio()
+        launchPreview()
+    }
+
+    /**
+     * Texture preview: decode to [surface] (OES), beauty on the GL thread via [textureProcessor].
+     * Idempotent on repeat if the same uri + surface is already running.
+     */
+    fun startPreview(
+        context: Context,
+        uri: Uri,
+        surface: Surface,
+        glView: GLSurfaceView,
+        renderer: TextureRenderer,
+    ) {
+        appContext = context.applicationContext
+        this.glView = glView
+        this.textureRenderer = renderer
+        if (decoder?.isRunning() == true && currentUri == uri && decodeSurface === surface) return
+        currentUri = uri
+        decodeSurface = surface
+        BeautyManager.setBeautyEnable(true)
+        delegate.hydrateFromSdk()
         startAudio()
         launchPreview()
     }
@@ -102,6 +156,10 @@ class VideoEditorViewModel internal constructor(
     }
 
     private fun launchPreview() {
+        if (useTexture()) launchTexturePreview() else launchBufferPreview()
+    }
+
+    private fun launchBufferPreview() {
         val ctx = appContext ?: return
         val uri = currentUri ?: return
         val sink = frameSink ?: return
@@ -117,7 +175,31 @@ class VideoEditorViewModel internal constructor(
             onFrame = sink,
             onComplete = {},
             onError = { /* Preview failure is silent: keep current frame; errors surface via export path */ },
-            // Output frames at audio playback position to avoid drift; -1 without audio track → local throttle
+            audioClockUs = { audioPlayer?.positionUs() ?: -1L },
+        )
+    }
+
+    private fun launchTexturePreview() {
+        val ctx = appContext ?: return
+        val uri = currentUri ?: return
+        val surface = decodeSurface ?: return
+        decoder?.stop()
+        val dec = VideoBeautyDecoder(ctx)
+        decoder = dec
+        textureProcessor.comparing = comparing
+        applyGeometry()
+        dec.startPreview(
+            uri = uri,
+            surface = surface,
+            onSize = { w, h, fileRot ->
+                fileRotation = fileRot
+                applyGeometry()
+                textureProcessor.frameWidth = w
+                textureProcessor.frameHeight = h
+                _previewSize.value = textureProcessor.outputSize()
+            },
+            onComplete = {},
+            onError = { /* Preview failure is silent: keep current frame; errors surface via export path */ },
             audioClockUs = { audioPlayer?.positionUs() ?: -1L },
         )
     }
@@ -128,27 +210,47 @@ class VideoEditorViewModel internal constructor(
         stopAudio()
     }
 
-    /** Rotate 90° clockwise; restarts preview immediately (export uses current angle). */
+    /** Rotate 90° clockwise. Texture bakes orientation into the matrix; buffer restarts decode. */
     fun rotate() {
         rotationDeg = (rotationDeg + 90) % 360
-        if (frameSink != null && currentUri != null) launchPreview()
+        if (useTexture()) {
+            applyGeometry()
+            _previewSize.value = textureProcessor.outputSize().takeIf { it.first > 0 }
+            glView?.requestRender()
+        } else if (frameSink != null && currentUri != null) {
+            launchPreview()
+        }
     }
 
-    /** Flip horizontally; restarts preview immediately (export uses current mirror). */
+    /** Flip horizontally. Texture bakes into the matrix; buffer restarts decode. */
     fun flip() {
         mirrored = !mirrored
-        if (frameSink != null && currentUri != null) launchPreview()
+        if (useTexture()) {
+            applyGeometry()
+            glView?.requestRender()
+        } else if (frameSink != null && currentUri != null) {
+            launchPreview()
+        }
+    }
+
+    private fun applyGeometry() {
+        textureProcessor.rotation = (fileRotation + rotationDeg) % 360
+        textureProcessor.mirror = mirrored
     }
 
     /**
-     * Export: stop preview → per-frame beauty re-encode → save to gallery. Progress/result via [exportState]; resume preview on done or error.
+     * Export: stop preview → per-frame beauty re-encode → gallery.
+     * Progress/result via [exportState]; resume preview on done or error.
      */
     fun export() {
         if (_exportState.value is ExportState.Exporting) return
+        if (useTexture()) exportTexture() else exportBuffer()
+    }
+
+    private fun exportBuffer() {
         val ctx = appContext ?: return
         val uri = currentUri ?: return
         decoder?.stop()
-        // Mute and stop preview during export to avoid contending with re-encode on SDK pipeline
         stopAudio()
         _exportState.value = ExportState.Exporting(0f)
         val dec = VideoBeautyDecoder(ctx)
@@ -169,6 +271,102 @@ class VideoEditorViewModel internal constructor(
                 launchPreview()
             },
         )
+    }
+
+    private fun exportTexture() {
+        val ctx = appContext ?: return
+        val uri = currentUri ?: return
+        val surface = decodeSurface ?: return
+        val view = glView ?: return
+        val renderer = textureRenderer ?: return
+        val (rawW, rawH) = textureProcessor.outputSize()
+        val outW = rawW and 1.inv()
+        val outH = rawH and 1.inv()
+        if (outW <= 0 || outH <= 0) return
+
+        decoder?.stop()
+        stopAudio()
+        exporting = true
+        renderer.latchTexImageOnDraw = false
+        runCatching { runOnGl(view) { } }
+        _exportState.value = ExportState.Exporting(0f)
+        val dec = VideoBeautyDecoder(ctx)
+        decoder = dec
+        var encodeEgl: VideoEncodeEgl? = null
+        dec.startExport(
+            uri = uri,
+            decodeSurface = surface,
+            outputWidth = outW,
+            outputHeight = outH,
+            encodeHook = object : VideoBeautyDecoder.EncodeHook {
+                override fun onPrepare(encoderInput: Surface) {
+                    runOnGl(view) {
+                        encodeEgl = VideoEncodeEgl().also { it.attach(encoderInput) }
+                    }
+                }
+
+                override fun onFrame(ptsUs: Long) {
+                    val egl = encodeEgl ?: return
+                    runOnGl(view) {
+                        renderer.updateTexImage(exportTexMatrix)
+                        val processed = textureProcessor.processExport(renderer.oesTextureId(), exportTexMatrix)
+                        egl.makeEncoderCurrent()
+                        GLES20.glViewport(0, 0, outW, outH)
+                        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                        if (processed != null && processed.drawOes) {
+                            renderer.drawOesFill(processed.textureId, processed.oesMatrix4x4 ?: exportTexMatrix)
+                        } else if (processed != null && processed.textureId != 0) {
+                            renderer.drawRgbFill(processed.textureId)
+                        } else {
+                            renderer.drawOesFill(renderer.oesTextureId(), exportTexMatrix)
+                        }
+                        egl.setPresentationTimeNs(ptsUs * 1000)
+                        egl.swapBuffers()
+                        egl.restorePreview()
+                    }
+                }
+
+                override fun onFinish() {
+                    runCatching {
+                        runOnGl(view) { encodeEgl?.release() }
+                    }
+                    encodeEgl = null
+                }
+            },
+            onProgress = { p -> _exportState.value = ExportState.Exporting(p) },
+            onComplete = { name ->
+                exporting = false
+                renderer.latchTexImageOnDraw = true
+                _exportState.value = ExportState.Done(name)
+                startAudio()
+                launchPreview()
+            },
+            onError = { e ->
+                exporting = false
+                renderer.latchTexImageOnDraw = true
+                _exportState.value = ExportState.Error(e.message ?: ctx.getString(R.string.editor_export_failed_unknown))
+                startAudio()
+                launchPreview()
+            },
+        )
+    }
+
+    private fun runOnGl(view: GLSurfaceView, block: () -> Unit) {
+        val latch = CountDownLatch(1)
+        val error = AtomicReference<Throwable?>(null)
+        view.queueEvent {
+            try {
+                block()
+            } catch (t: Throwable) {
+                error.set(t)
+            } finally {
+                latch.countDown()
+            }
+        }
+        if (!latch.await(10, TimeUnit.SECONDS)) {
+            throw IllegalStateException("GL timeout")
+        }
+        error.get()?.let { throw it }
     }
 
     /** Consume export result once (reset to Idle after Done/Error toast shown). */
@@ -231,6 +429,9 @@ class VideoEditorViewModel internal constructor(
         stopAudio()
         audioPlayer = null
         frameSink = null
+        decodeSurface = null
+        glView = null
+        textureRenderer = null
         appContext = null
     }
 }

@@ -2,6 +2,9 @@ package com.lanvize.beauty.ui.editor
 
 import android.net.Uri
 import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
+import android.view.Surface
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -62,7 +65,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lanvize.beauty.R
 import com.lanvize.beauty.beauty.AuthState
 import com.lanvize.beauty.beauty.BeautyConfig
+import com.lanvize.beauty.beauty.BeautyManager
 import com.lanvize.beauty.render.I420Renderer
+import com.lanvize.beauty.render.TextureRenderer
 import com.lanvize.beauty.ui.beauty.BeautyEntryBar
 import com.lanvize.beauty.ui.beauty.BeautyPanel
 import com.lanvize.beauty.ui.common.debouncedClickable
@@ -74,8 +79,10 @@ private val EditorText = Color(0xFFEDEDF2)
  * Video editor screen: top bar (back/gallery) + center GLSurfaceView live beauty preview (looping) +
  * bottom entry bar / shared [BeautyPanel] (circular save=export centered). Dark theme.
  *
- * Preview reads SDK global beauty params per frame; panel changes apply on the next frame.
- * Save triggers per-frame re-encode export to the gallery.
+ * I/O path follows [BeautyManager.useTexture]:
+ * - false: MediaCodec Image → I420 buffer → [I420Renderer].
+ * - true: MediaCodec → SurfaceTexture (OES) → processTexture on the GL thread.
+ * Save re-encodes with the same path and writes to the gallery.
  */
 @Composable
 fun VideoEditorScreen(
@@ -91,21 +98,49 @@ fun VideoEditorScreen(
     val previewSize by viewModel.previewSize.collectAsState()
     val exportState by viewModel.exportState.collectAsState()
 
-    val renderer = remember { I420Renderer(fullScreenCrop = false) }
+    val useTexture = BeautyManager.useTexture()
     var glView by remember { mutableStateOf<GLSurfaceView?>(null) }
+    var decodeSurface by remember { mutableStateOf<Surface?>(null) }
+    val bufferRenderer = remember { I420Renderer(fullScreenCrop = false) }
+    val textureRenderer = remember {
+        TextureRenderer(
+            fullScreenCrop = false,
+            onSurfaceReady = { st, _, _ ->
+                val surface = Surface(st)
+                st.setOnFrameAvailableListener {
+                    viewModel.notifySurfaceFrame()
+                    if (!viewModel.isExporting()) {
+                        glView?.requestRender()
+                    }
+                }
+                Handler(Looper.getMainLooper()).post {
+                    viewModel.stopPreview()
+                    decodeSurface?.release()
+                    decodeSurface = surface
+                }
+            },
+            onProcessFrame = { oesId, matrix -> viewModel.textureProcessor.processPreview(oesId, matrix) },
+        )
+    }
 
-    // Start preview: push beautified I420 frames to the GL renderer. Read latest glView to avoid null closure capture.
+    // Start preview. Texture waits for SurfaceTexture; buffer pushes I420 to the GL renderer.
     val beginPreview = rememberUpdatedState {
         val view = glView
-        if (view != null && uri != null) {
+        if (view == null || uri == null) return@rememberUpdatedState
+        if (useTexture) {
+            val surface = decodeSurface
+            if (surface != null && surface.isValid) {
+                viewModel.startPreview(context, uri, surface, view, textureRenderer)
+            }
+        } else {
             viewModel.startPreview(context, uri) { data, w, h ->
-                renderer.updateData(data, w, h)
+                bufferRenderer.updateData(data, w, h)
                 view.requestRender()
             }
         }
     }
 
-    LaunchedEffect(uri, glView) { beginPreview.value() }
+    LaunchedEffect(uri, glView, decodeSurface) { beginPreview.value() }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -125,6 +160,11 @@ fun VideoEditorScreen(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             viewModel.stopPreview()
+            decodeSurface?.release()
+            decodeSurface = null
+            if (useTexture) {
+                glView?.queueEvent { textureRenderer.releaseGl() }
+            }
         }
     }
 
@@ -179,7 +219,12 @@ fun VideoEditorScreen(
                         GLSurfaceView(ctx).also { view ->
                             view.setEGLContextClientVersion(3)
                             view.setEGLConfigChooser(false)
-                            view.setRenderer(renderer)
+                            if (useTexture) {
+                                view.setPreserveEGLContextOnPause(true)
+                                view.setRenderer(textureRenderer)
+                            } else {
+                                view.setRenderer(bufferRenderer)
+                            }
                             view.renderMode = GLSurfaceView.RENDERMODE_WHEN_DIRTY
                             glView = view
                         }

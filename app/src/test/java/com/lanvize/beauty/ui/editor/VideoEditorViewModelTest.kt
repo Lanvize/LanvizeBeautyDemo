@@ -9,7 +9,8 @@ import org.junit.Test
 
 /**
  * VideoEditorViewModel tests: panel ops delegate to shared [BeautyCameraViewModel],
- * and export state defaults/reset. Preview/export use MediaCodec — manual device testing only, not JVM.
+ * and export state defaults/reset. Preview/export use MediaCodec (buffer or processTexture,
+ * gated by BeautyManager.useTexture) — manual device testing only, not JVM.
  */
 class VideoEditorViewModelTest {
 

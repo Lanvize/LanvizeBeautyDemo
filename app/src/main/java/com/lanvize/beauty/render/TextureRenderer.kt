@@ -49,14 +49,71 @@ class TextureRenderer(
     private val vertices = floatArrayOf(-1f, -1f, 1f, -1f, -1f, 1f, 1f, 1f)
     private val displayVertexBuffer = directFloats(vertices)
     private val cropTexCoordBuffer = directFloats(floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f))
+    private val fillTexCoordBuffer = directFloats(floatArrayOf(0f, 1f, 1f, 1f, 0f, 0f, 1f, 0f))
+    private val fillVertexBuffer = directFloats(vertices)
+
+    // Aspect-fit vertex cache (fullScreenCrop=false): letterbox instead of stretch.
+    private var fitFrameWidth = 0
+    private var fitFrameHeight = 0
+    private var fitViewWidth = 0
+    private var fitViewHeight = 0
 
     @Volatile
     var pendingCapture: ((android.graphics.Bitmap) -> Unit)? = null
+
+    /** When false, onDrawFrame does not call updateTexImage (export owns the latch). */
+    @Volatile
+    var latchTexImageOnDraw: Boolean = true
 
     fun setBufferSize(width: Int, height: Int) {
         bufferWidth = width
         bufferHeight = height
         surfaceTexture?.setDefaultBufferSize(width, height)
+    }
+
+    fun oesTextureId(): Int = oesTextureId
+
+    /**
+     * GL thread: latch the latest OES frame and write ST matrix into [outMatrix4x4].
+     */
+    fun updateTexImage(outMatrix4x4: FloatArray) {
+        val st = surfaceTexture ?: return
+        st.updateTexImage()
+        st.getTransformMatrix(outMatrix4x4)
+    }
+
+    /**
+     * Draw RGB texture filling the current viewport (no aspect-fit). Used by Surface encode.
+     */
+    fun drawRgbFill(textureId: Int) {
+        if (rgbProgram == 0 || textureId == 0) return
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        GLES20.glUseProgram(rgbProgram)
+        bindQuad(rgbProgram, fillVertexBuffer, fillTexCoordBuffer)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(rgbProgram, "uTexture"), 0)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        unbindQuad(rgbProgram)
+    }
+
+    /**
+     * Draw OES texture filling the current viewport with [texMatrix]. Used by Surface encode fallback.
+     */
+    fun drawOesFill(textureId: Int, texMatrix: FloatArray) {
+        if (oesProgram == 0 || textureId == 0) return
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+        GLES20.glUseProgram(oesProgram)
+        val matrixHandle = GLES20.glGetUniformLocation(oesProgram, "uTexMatrix")
+        GLES20.glUniformMatrix4fv(matrixHandle, 1, false, texMatrix, 0)
+        bindQuad(oesProgram, fillVertexBuffer, fillTexCoordBuffer)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
+        GLES20.glUniform1i(GLES20.glGetUniformLocation(oesProgram, "uTexture"), 0)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
+        unbindQuad(oesProgram)
     }
 
     fun releaseGl() {
@@ -99,6 +156,7 @@ class TextureRenderer(
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
         val st = surfaceTexture ?: return
         if (oesTextureId == 0) return
+        if (!latchTexImageOnDraw) return
         st.updateTexImage()
         st.getTransformMatrix(stMatrix4x4)
 
@@ -111,6 +169,7 @@ class TextureRenderer(
         if (processed != null && processed.drawOes) {
             drawWidth = processed.width
             drawHeight = processed.height
+            applyDisplayVertices(processed.width, processed.height)
             drawOes(
                 processed.textureId,
                 processed.oesMatrix4x4 ?: stMatrix4x4,
@@ -122,6 +181,7 @@ class TextureRenderer(
         } else if (processed != null && processed.textureId != 0) {
             drawWidth = processed.width
             drawHeight = processed.height
+            applyDisplayVertices(processed.width, processed.height)
             drawRgb(
                 processed.textureId,
                 processed.width,
@@ -132,6 +192,7 @@ class TextureRenderer(
         } else {
             drawWidth = if (bufferWidth > 0) bufferWidth else viewWidth
             drawHeight = if (bufferHeight > 0) bufferHeight else viewHeight
+            applyDisplayVertices(drawWidth, drawHeight)
             drawOes(oesTextureId, stMatrix4x4, 0, false, drawWidth, drawHeight)
         }
         pendingCapture?.let { callback ->
@@ -148,8 +209,7 @@ class TextureRenderer(
         mirror: Boolean,
     ) {
         if (rgbProgram == 0) return
-        // Quad stays full-screen; orientation is applied on UVs so a portrait frame is not stretched.
-        setDisplayVerticesIdentity()
+        // Orientation is applied on UVs; fit mode already scaled the quad, crop mode fills then crops UVs.
         updateOrientedTexCoords(frameW, frameH, displayRotation, mirror, oesStyleV = false)
         GLES20.glUseProgram(rgbProgram)
         bindQuad(rgbProgram, displayVertexBuffer, cropTexCoordBuffer)
@@ -170,7 +230,6 @@ class TextureRenderer(
         frameH: Int,
     ) {
         if (oesProgram == 0) return
-        setDisplayVerticesIdentity()
         updateOrientedTexCoords(frameW, frameH, displayRotation, mirror, oesStyleV = true)
         GLES20.glUseProgram(oesProgram)
         val matrixHandle = GLES20.glGetUniformLocation(oesProgram, "uTexMatrix")
@@ -184,9 +243,44 @@ class TextureRenderer(
         unbindQuad(oesProgram)
     }
 
-    private fun setDisplayVerticesIdentity() {
+    private fun applyDisplayVertices(frameW: Int, frameH: Int) {
+        if (fullScreenCrop) {
+            displayVertexBuffer.clear()
+            displayVertexBuffer.asFloatBuffer().put(vertices).position(0)
+            return
+        }
+        updateFitVertices(frameW, frameH)
+    }
+
+    private fun updateFitVertices(frameW: Int, frameH: Int) {
+        val viewW = viewWidth
+        val viewH = viewHeight
+        if (frameW <= 0 || frameH <= 0 || viewW <= 0 || viewH <= 0) {
+            displayVertexBuffer.clear()
+            displayVertexBuffer.asFloatBuffer().put(vertices).position(0)
+            return
+        }
+        if (frameW == fitFrameWidth && frameH == fitFrameHeight &&
+            viewW == fitViewWidth && viewH == fitViewHeight
+        ) {
+            return
+        }
+        fitFrameWidth = frameW
+        fitFrameHeight = frameH
+        fitViewWidth = viewW
+        fitViewHeight = viewH
+        val frameAspect = frameW.toFloat() / frameH
+        val viewAspect = viewW.toFloat() / viewH
+        var sx = 1f
+        var sy = 1f
+        if (frameAspect > viewAspect) {
+            sy = viewAspect / frameAspect
+        } else {
+            sx = frameAspect / viewAspect
+        }
+        val scaled = floatArrayOf(-sx, -sy, sx, -sy, -sx, sy, sx, sy)
         displayVertexBuffer.clear()
-        displayVertexBuffer.asFloatBuffer().put(vertices).position(0)
+        displayVertexBuffer.asFloatBuffer().put(scaled).position(0)
     }
 
     /**

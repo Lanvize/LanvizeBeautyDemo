@@ -40,16 +40,17 @@ object BeautyManager {
     private const val CERT_EMPTY_CODE = -1
 
     /**
-     * Beauty camera I/O path (source toggle, not changed at runtime):
-     * - `false`: Camera2 ImageReader → I420 buffer in/out (current default).
-     * - `true`: Camera2 SurfaceTexture → OES texture in/out via [BeautyService.processTexture].
+     * Beauty I/O path (source toggle, not changed at runtime). Applies to camera and video editor:
+     * - `false`: I420 buffer in/out (Camera2 ImageReader / MediaCodec Image → processI420).
+     * - `true`: OES texture in/out via [BeautyService.processTexture]
+     *   (Camera2 SurfaceTexture / MediaCodec Surface).
      */
     private val useTexture = true
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Idle)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
 
-    /** Whether the beauty camera uses OES texture I/O instead of I420 buffer. */
+    /** Whether camera and video editor use OES texture I/O instead of I420 buffer. */
     fun useTexture(): Boolean = useTexture
 
     private val beautyListener = object : BeautyListener {

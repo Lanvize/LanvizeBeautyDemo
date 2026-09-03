@@ -14,6 +14,7 @@ import android.os.Environment
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
+import android.view.Surface
 import com.lanvize.beauty.beauty.BeautyManager
 import com.qv.beauty.api.BeautyService
 import java.io.IOException
@@ -22,10 +23,12 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
- * Video file beauty: decode -> per-frame beauty -> preview / re-encode export.
+ * Video file beauty: decode → per-frame beauty → preview / re-encode export.
  *
- * Decoding always uses [MediaCodec.getOutputImage] for YUV_420_888 [Image], same layout as camera frames,
- * reusing [BeautyService.processImage] (internal imageToI420 + processI420) to hide OEM color format differences.
+ * Path is selected by [BeautyManager.useTexture]:
+ * - `false`: [MediaCodec.getOutputImage] YUV_420_888 → [BeautyService.processImage] / [BeautyService.processI420].
+ * - `true`: decode to a [Surface] (OES / SurfaceTexture); beauty runs on the GL thread via
+ *   [com.qv.beauty.api.BeautyService.processTexture], not here.
  *
  * Beauty service is obtained from [BeautyManager].
  */
@@ -48,6 +51,19 @@ class VideoBeautyDecoder(private val context: Context) {
         // When following the audio clock, video ahead of audio by more than this means audio wrapped to the next loop;
         // this frame is the previous loop tail — emit immediately (video EOS restart realigns with audio).
         private const val LOOP_WRAP_AHEAD_MS = 700L
+
+        // Texture export: wait for SurfaceTexture.onFrameAvailable after releaseOutputBuffer(render=true).
+        private const val SURFACE_FRAME_TIMEOUT_MS = 500L
+    }
+
+    /**
+     * GL-side encoder hook (texture export). [onPrepare] / [onFrame] / [onFinish] run on the decode
+     * thread and must block until the GL work completes.
+     */
+    interface EncodeHook {
+        fun onPrepare(encoderInput: Surface)
+        fun onFrame(ptsUs: Long)
+        fun onFinish()
     }
 
     /** One frame from decode thread, consumed by beauty thread (copied I420, decoupled from MediaCodec buffer). */
@@ -66,7 +82,26 @@ class VideoBeautyDecoder(private val context: Context) {
     @Volatile
     private var comparing = false
 
+    private val frameLock = Object()
+    private var frameGen = 0L
+    private var waitGen = 0L
+
     fun isRunning(): Boolean = running
+
+    /** SurfaceTexture.onFrameAvailable — any thread (texture path). */
+    fun notifySurfaceFrame() {
+        synchronized(frameLock) {
+            frameGen++
+            frameLock.notifyAll()
+        }
+    }
+
+    fun resetSurfaceFrameGate() {
+        synchronized(frameLock) {
+            frameGen = 0
+            waitGen = 0
+        }
+    }
 
     /** Long-press compare: true shows raw frames from next frame; false restores applied beauty. */
     fun setComparing(enable: Boolean) {
@@ -138,8 +173,73 @@ class VideoBeautyDecoder(private val context: Context) {
         }.also { it.start() }
     }
 
+    /**
+     * Texture preview: decode to [surface] (OES), loop + PTS pacing. Beauty is [processTexture] on the GL thread.
+     */
+    fun startPreview(
+        uri: Uri,
+        surface: Surface,
+        onSize: (width: Int, height: Int, fileRotation: Int) -> Unit,
+        onComplete: () -> Unit,
+        onError: (Throwable) -> Unit,
+        audioClockUs: () -> Long = { -1L },
+    ) {
+        if (running) return
+        running = true
+        workThread = Thread {
+            try {
+                while (running) {
+                    decodeToSurface(
+                        uri = uri,
+                        surface = surface,
+                        pacing = true,
+                        awaitRendered = false,
+                        onSize = onSize,
+                        onRendered = null,
+                        audioClockUs = audioClockUs,
+                    )
+                }
+                onComplete()
+            } catch (e: Throwable) {
+                Log.e(TAG, "preview error: ${e.message}")
+                onError(e)
+            } finally {
+                running = false
+            }
+        }.also { it.start() }
+    }
+
+    /**
+     * Texture export: decode every frame to [decodeSurface], then [EncodeHook.onFrame] (GL draws into encoder Surface).
+     */
+    fun startExport(
+        uri: Uri,
+        decodeSurface: Surface,
+        outputWidth: Int,
+        outputHeight: Int,
+        encodeHook: EncodeHook,
+        onProgress: (progress: Float) -> Unit,
+        onComplete: (savedName: String) -> Unit,
+        onError: (Throwable) -> Unit,
+    ) {
+        if (running) return
+        running = true
+        workThread = Thread {
+            try {
+                val name = exportTextureInternal(uri, decodeSurface, outputWidth, outputHeight, encodeHook, onProgress)
+                onComplete(name)
+            } catch (e: Throwable) {
+                Log.e(TAG, "export error: ${e.message}", e)
+                onError(e)
+            } finally {
+                running = false
+            }
+        }.also { it.start() }
+    }
+
     fun stop() {
         running = false
+        synchronized(frameLock) { frameLock.notifyAll() }
         runCatching { workThread?.join(1000) }
         workThread = null
     }
@@ -364,6 +464,274 @@ class VideoBeautyDecoder(private val context: Context) {
         val outW = if (isSwapped) image.height else image.width
         val outH = if (isSwapped) image.width else image.height
         onFrame(service.imageToI420(image, rotation, mirror).copyOf(), outW, outH)
+    }
+
+    // ------------------------------------------------------------------
+    // Texture decode: MediaCodec → Surface (OES). Beauty is processTexture on the GL thread.
+    // ------------------------------------------------------------------
+
+    private fun decodeToSurface(
+        uri: Uri,
+        surface: Surface,
+        pacing: Boolean,
+        awaitRendered: Boolean,
+        onSize: (width: Int, height: Int, fileRotation: Int) -> Unit,
+        onRendered: ((ptsUs: Long) -> Unit)?,
+        audioClockUs: () -> Long,
+    ) {
+        val extractor = MediaExtractor()
+        var codec: MediaCodec? = null
+        try {
+            extractor.setDataSource(context, uri, null)
+            val trackIndex = selectTrack(extractor, "video/")
+            require(trackIndex >= 0) { "Video track not found" }
+            extractor.selectTrack(trackIndex)
+
+            val format = extractor.getTrackFormat(trackIndex)
+            val mime = format.getString(MediaFormat.KEY_MIME)!!
+            val fileRotation = readRotation(format)
+            if (format.containsKey(MediaFormat.KEY_ROTATION)) {
+                format.setInteger(MediaFormat.KEY_ROTATION, 0)
+            }
+            val (srcW, srcH) = videoPixelSize(format)
+            onSize(srcW, srcH, fileRotation)
+
+            codec = MediaCodec.createDecoderByType(mime)
+            codec.configure(format, surface, null, 0)
+            codec.start()
+
+            val bufferInfo = MediaCodec.BufferInfo()
+            var inputDone = false
+            var outputDone = false
+            var startMs = -1L
+            var firstPtsUs = -1L
+            var lastPtsUs = -1L
+
+            while (!outputDone && running) {
+                if (!inputDone) {
+                    val inIndex = codec.dequeueInputBuffer(TIMEOUT_US)
+                    if (inIndex >= 0) {
+                        val inputBuffer = codec.getInputBuffer(inIndex)!!
+                        val sampleSize = extractor.readSampleData(inputBuffer, 0)
+                        if (sampleSize < 0) {
+                            codec.queueInputBuffer(inIndex, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                            inputDone = true
+                        } else {
+                            codec.queueInputBuffer(inIndex, 0, sampleSize, extractor.sampleTime, 0)
+                            extractor.advance()
+                        }
+                    }
+                }
+
+                val outIndex = codec.dequeueOutputBuffer(bufferInfo, TIMEOUT_US)
+                if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    val out = codec.outputFormat
+                    val (w, h) = videoPixelSize(out)
+                    onSize(w, h, fileRotation)
+                    continue
+                }
+                if (outIndex < 0) continue
+
+                val eos = bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+                if (eos) outputDone = true
+                if (bufferInfo.size <= 0) {
+                    codec.releaseOutputBuffer(outIndex, false)
+                    continue
+                }
+
+                var render = true
+                if (pacing) {
+                    val frameIntervalMs = if (lastPtsUs >= 0) {
+                        ((bufferInfo.presentationTimeUs - lastPtsUs) / 1000)
+                            .coerceIn(FRAME_DROP_MIN_LATE_MS, FRAME_DROP_MAX_LATE_MS)
+                    } else {
+                        FRAME_DROP_MIN_LATE_MS
+                    }
+                    lastPtsUs = bufferInfo.presentationTimeUs
+                    val masterUs = audioClockUs()
+                    if (masterUs >= 0) {
+                        val diffMs = (bufferInfo.presentationTimeUs - masterUs) / 1000
+                        when {
+                            diffMs < -frameIntervalMs -> render = false
+                            diffMs > LOOP_WRAP_AHEAD_MS -> Unit
+                            diffMs > 0 -> runCatching {
+                                Thread.sleep(diffMs.coerceAtMost(FRAME_DROP_MAX_LATE_MS))
+                            }
+                        }
+                    } else {
+                        if (startMs < 0) {
+                            startMs = System.currentTimeMillis()
+                            firstPtsUs = bufferInfo.presentationTimeUs
+                        }
+                        val expectedMs = (bufferInfo.presentationTimeUs - firstPtsUs) / 1000
+                        val actualMs = System.currentTimeMillis() - startMs
+                        val sleepMs = expectedMs - actualMs
+                        when {
+                            sleepMs < -frameIntervalMs -> render = false
+                            sleepMs in 1..500 -> runCatching { Thread.sleep(sleepMs) }
+                        }
+                    }
+                }
+
+                if (!running) {
+                    codec.releaseOutputBuffer(outIndex, false)
+                    break
+                }
+                codec.releaseOutputBuffer(outIndex, render)
+                if (render && awaitRendered) {
+                    if (!awaitSurfaceFrame(SURFACE_FRAME_TIMEOUT_MS)) {
+                        Log.w(TAG, "surface frame timeout pts=${bufferInfo.presentationTimeUs}")
+                    }
+                    onRendered?.invoke(bufferInfo.presentationTimeUs)
+                }
+            }
+        } finally {
+            runCatching { codec?.stop() }
+            runCatching { codec?.release() }
+            runCatching { extractor.release() }
+        }
+    }
+
+    private fun awaitSurfaceFrame(timeoutMs: Long): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        synchronized(frameLock) {
+            while (frameGen <= waitGen && running) {
+                val left = deadline - SystemClock.uptimeMillis()
+                if (left <= 0L) return false
+                frameLock.wait(left)
+            }
+            if (frameGen > waitGen) {
+                waitGen = frameGen
+                return true
+            }
+            return false
+        }
+    }
+
+    private fun exportTextureInternal(
+        uri: Uri,
+        decodeSurface: Surface,
+        outputWidth: Int,
+        outputHeight: Int,
+        encodeHook: EncodeHook,
+        onProgress: (Float) -> Unit,
+    ): String {
+        val extractor = MediaExtractor()
+        extractor.setDataSource(context, uri, null)
+        val videoTrack = selectTrack(extractor, "video/")
+        require(videoTrack >= 0) { "Video track not found" }
+        val inFormat = extractor.getTrackFormat(videoTrack)
+        val durationUs = if (inFormat.containsKey(MediaFormat.KEY_DURATION)) {
+            inFormat.getLong(MediaFormat.KEY_DURATION)
+        } else {
+            0L
+        }
+        val frameRate = if (inFormat.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+            inFormat.getInteger(MediaFormat.KEY_FRAME_RATE)
+        } else {
+            30
+        }
+        extractor.release()
+
+        val fileName = "LanvizeBeauty_${System.currentTimeMillis()}.mp4"
+        val cacheFile = java.io.File(context.cacheDir, fileName)
+        encodeBeautyVideoToSurface(
+            uri,
+            cacheFile.absolutePath,
+            decodeSurface,
+            align2(outputWidth),
+            align2(outputHeight),
+            frameRate,
+            durationUs,
+            encodeHook,
+            onProgress,
+        )
+
+        if (!cacheFile.exists() || cacheFile.length() == 0L) {
+            runCatching { cacheFile.delete() }
+            throw IOException("Video encode failed: storage may be full")
+        }
+        return saveVideoToGallery(cacheFile, fileName).also {
+            runCatching { cacheFile.delete() }
+        }
+    }
+
+    private fun encodeBeautyVideoToSurface(
+        uri: Uri,
+        outputPath: String,
+        decodeSurface: Surface,
+        outputWidth: Int,
+        outputHeight: Int,
+        frameRate: Int,
+        durationUs: Long,
+        encodeHook: EncodeHook,
+        onProgress: (Float) -> Unit,
+    ) {
+        var encoder: MediaCodec? = null
+        muxer = null
+        muxerStarted = false
+        videoTrackIndex = -1
+        audioExtractor = null
+        audioFormat = null
+        audioMuxTrack = -1
+        resetSurfaceFrameGate()
+
+        try {
+            muxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            prepareAudioTrack(uri)
+
+            encoder = createSurfaceEncoder(outputWidth, outputHeight, frameRate)
+            val encoderInput = encoder.createInputSurface()
+            encoder.start()
+            encodeHook.onPrepare(encoderInput)
+
+            val encInfo = MediaCodec.BufferInfo()
+            decodeToSurface(
+                uri = uri,
+                surface = decodeSurface,
+                pacing = false,
+                awaitRendered = true,
+                onSize = { _, _, _ -> },
+                onRendered = { ptsUs ->
+                    encodeHook.onFrame(ptsUs)
+                    drainEncoder(encoder!!, encInfo, endOfStream = false)
+                    if (durationUs > 0) {
+                        onProgress((ptsUs.toFloat() / durationUs).coerceIn(0f, 0.99f))
+                    }
+                },
+                audioClockUs = { -1L },
+            )
+
+            encoder.signalEndOfInputStream()
+            drainEncoder(encoder, encInfo, endOfStream = true)
+            if (muxerStarted) {
+                writeAudioSamples()
+            }
+            onProgress(1f)
+        } finally {
+            runCatching { encodeHook.onFinish() }
+            runCatching { encoder?.stop() }
+            runCatching { encoder?.release() }
+            runCatching { if (muxerStarted) muxer?.stop() }
+            runCatching { muxer?.release() }
+            muxer = null
+            runCatching { audioExtractor?.release() }
+            audioExtractor = null
+            audioFormat = null
+            audioMuxTrack = -1
+        }
+    }
+
+    private fun createSurfaceEncoder(width: Int, height: Int, frameRate: Int): MediaCodec {
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, estimateBitrate(width, height))
+            setInteger(MediaFormat.KEY_FRAME_RATE, if (frameRate > 0) frameRate else 30)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+        }
+        return MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC).apply {
+            configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+        }
     }
 
     // ------------------------------------------------------------------
@@ -660,6 +1028,26 @@ class VideoBeautyDecoder(private val context: Context) {
             if (mime.startsWith(prefix)) return i
         }
         return -1
+    }
+
+    private fun readRotation(format: MediaFormat): Int {
+        return if (format.containsKey(MediaFormat.KEY_ROTATION)) {
+            ((format.getInteger(MediaFormat.KEY_ROTATION) % 360) + 360) % 360
+        } else {
+            0
+        }
+    }
+
+    private fun videoPixelSize(format: MediaFormat): Pair<Int, Int> {
+        var width = format.getInteger(MediaFormat.KEY_WIDTH)
+        var height = format.getInteger(MediaFormat.KEY_HEIGHT)
+        if (format.containsKey("crop-left") && format.containsKey("crop-right") &&
+            format.containsKey("crop-top") && format.containsKey("crop-bottom")
+        ) {
+            width = format.getInteger("crop-right") - format.getInteger("crop-left") + 1
+            height = format.getInteger("crop-bottom") - format.getInteger("crop-top") + 1
+        }
+        return width to height
     }
 
     private fun align2(value: Int): Int = value and 1.inv()
