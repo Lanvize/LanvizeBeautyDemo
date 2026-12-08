@@ -197,16 +197,9 @@ class PhotoEditorViewModel internal constructor(
         throttle.request()
     }
 
-    /** Reset: clear makeup/style/filter/effects/virtual background, reset face/color, reprocess to base look. */
+    /** Reset: clear all beauty effects via SDK `resetAll()` (face/color/makeup/filter/style/effects/virtual/sticker), reprocess to base look. */
     fun reset() {
-        delegate.resetFace()
-        delegate.resetColor()
-        delegate.resetMakeup()
-        delegate.selectFilter(null)
-        delegate.selectStyle(BeautyStyleType.None)
-        delegate.selectEffects(BeautyEffectsType.None)
-        delegate.selectVirtual(BeautyConfig.builtinVirtualOptions.first())
-        delegate.selectSticker(null)
+        delegate.resetAll()
         throttle.request()
     }
 

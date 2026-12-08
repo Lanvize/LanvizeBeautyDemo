@@ -104,7 +104,7 @@ class BeautyCameraViewModel(
     }
 
     override fun resetFace() {
-        BeautyManager.face().getConfig().resetAll()
+        BeautyManager.face().reset()
         _panel.update {
             it.copy(
                 selectedFace = null,
@@ -354,7 +354,8 @@ class BeautyCameraViewModel(
     }
 
     override fun resetMakeup() {
-        BeautyManager.makeup().getConfig().resetAll()
+        // SDK module reset also clears the makeup sub-type selection map
+        BeautyManager.makeup().reset()
         _panel.update { it.copy(makeupSelected = emptyMap(), makeupLevels = emptyMap()) }
     }
 
@@ -389,7 +390,7 @@ class BeautyCameraViewModel(
 
     override fun resetColor() {
         val color = colorProvider()
-        color.getConfig().resetAll()
+        color.reset()
         // After reset, sync all levels from SDK
         val levels = BeautyConfig.colorOptions.associate { o -> o.type to color.getLevel(o.type) }
         _panel.update { it.copy(selectedColor = null, colorLevels = levels) }
@@ -605,6 +606,19 @@ class BeautyCameraViewModel(
             setStickerType(BeautyStickerType.Remote(id))
         }
         _panel.update { it.copy(stickerEnabled = true, selectedStickerId = id) }
+    }
+
+    /**
+     * Global reset for the editors' reset button: clear every capability via SDK `resetAll()` (each module's
+     * `reset()`), then sync panel state from SDK readback.
+     *
+     * [hydrateFromSdk] cannot tell which item was highlighted, so the two UI-only selections are cleared
+     * explicitly; capability enable switches are kept (SDK reset does not turn capabilities off).
+     */
+    fun resetAll() {
+        BeautyManager.resetAll()
+        _panel.update { it.copy(selectedFace = null, selectedColor = null) }
+        hydrateFromSdk()
     }
 
     /**

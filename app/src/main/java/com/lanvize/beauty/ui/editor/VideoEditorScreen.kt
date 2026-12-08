@@ -165,6 +165,8 @@ fun VideoEditorScreen(
             if (useTexture) {
                 glView?.queueEvent { textureRenderer.releaseGl() }
             }
+            // Preview and GL teardown done: release beauty rendering resources (SDK demo releases on leaving the page)
+            BeautyManager.release()
         }
     }
 

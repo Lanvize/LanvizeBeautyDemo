@@ -100,6 +100,22 @@ object BeautyManager {
 
     fun isBeautyEnable(): Boolean = getBeautyService().isBeautyEnable()
 
+    /**
+     * Reset every beauty capability to its default state (SDK [BeautyService.resetAll], i.e. each module's
+     * `reset()`). Does not change capability enable switches.
+     */
+    fun resetAll() {
+        getBeautyService().resetAll()
+    }
+
+    /**
+     * Release beauty rendering resources (SDK [BeautyService.release]). Call when leaving a beauty page, after
+     * camera/preview teardown; the service stays initialized and lazily re-creates resources on next use.
+     */
+    fun release() {
+        getBeautyService().release()
+    }
+
     fun face(): BeautyFace = getBeautyService().beautyFace()
     fun filter(): BeautyFilter = getBeautyService().beautyFilter()
     fun style(): BeautyStyle = getBeautyService().beautyStyle()

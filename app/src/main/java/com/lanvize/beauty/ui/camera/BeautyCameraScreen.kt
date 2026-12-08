@@ -346,6 +346,8 @@ private fun CameraPreview(modifier: Modifier = Modifier) {
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             if (useTexture) TextureBeautyRenderer.closeCamera() else BeautyRenderer.closeCamera()
+            // Camera stopped: release beauty rendering resources (SDK demo releases on leaving the beauty page)
+            BeautyManager.release()
         }
     }
 }

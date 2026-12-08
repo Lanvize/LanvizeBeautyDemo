@@ -23,7 +23,7 @@ private class FakeBeautyColor(
 
     fun preset(type: BeautyColorType, value: Float) { levels[type] = value }
 
-    // Reset via getConfig().resetAll() (matches production resetColor); only counts calls, does not change preset levels
+    // Reset via reset() (matches production resetColor); only counts calls, does not change preset levels
     private val config = object : BeautyColorConfig() {
         override fun getParam(type: BeautyColorType): BeautyParam<BeautyColorType> =
             throw NotImplementedError("unused in tests")
@@ -42,6 +42,7 @@ private class FakeBeautyColor(
     }
     override fun getLevel(type: BeautyColorType): Float = levels[type] ?: 0f
     override fun getConfig(): BeautyColorConfig = config
+    override fun reset() { config.resetAll() }
     override val module = BeautyModule.BeautyColor
     override fun isAllowed(): Boolean = true
     override fun allowedTypes(): Set<BeautyColorType> = BeautyColorType.entries.toSet()
@@ -60,6 +61,7 @@ private class FakeBeautyVirtual : BeautyVirtual {
 
     override fun setVirtualType(type: BeautyVirtualType) { setTypeCalls += type; current = type }
     override fun getVirtualType(): BeautyVirtualType = current
+    override fun reset() { setVirtualType(BeautyVirtualType.None) }
     override val module = BeautyModule.BeautyVirtual
     override fun isAllowed(): Boolean = true
     override fun allowBlur(): Boolean = true

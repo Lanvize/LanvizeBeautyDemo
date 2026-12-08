@@ -34,6 +34,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -53,6 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.lanvize.beauty.R
 import com.lanvize.beauty.beauty.AuthState
 import com.lanvize.beauty.beauty.BeautyConfig
+import com.lanvize.beauty.beauty.BeautyManager
 import com.lanvize.beauty.ui.beauty.BeautyEntryBar
 import com.lanvize.beauty.ui.beauty.BeautyPanel
 import com.lanvize.beauty.ui.common.debouncedClickable
@@ -81,6 +83,11 @@ fun PhotoEditorScreen(
     val imageState by viewModel.imageState.collectAsState()
     val authState by viewModel.authState.collectAsState()
     val comparing by viewModel.comparing.collectAsState()
+
+    // Leaving the editor: release beauty rendering resources (SDK demo releases on leaving the beauty page)
+    DisposableEffect(Unit) {
+        onDispose { BeautyManager.release() }
+    }
 
     LaunchedEffect(uri) {
         if (uri != null) viewModel.loadImage(context, uri)
