@@ -207,4 +207,5 @@
     <string name="update_new_version">新版本(%1$s)</string>
     <string name="update_download">下载</string>
     <string name="update_skip">跳过版本</string>
+    <string name="whatsapp_contact_cd">WhatsApp 联系</string>
 </resources>

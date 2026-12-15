@@ -1,5 +1,8 @@
 package com.lanvize.beauty.ui.home
 
+import android.content.Intent
+import android.net.Uri
+
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,7 +27,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,6 +42,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -106,13 +114,18 @@ fun HomeScreen(
                 StyleRow(onOpenStyle = onOpenStyle)
             }
         }
-        // Top-right language switch (Simplified Chinese / English); manual choice wins over system locale.
-        LanguageSwitcher(
+        // Top-right actions: WhatsApp marketing contact + language switch (Simplified Chinese / English).
+        Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .statusBarsPadding()
                 .padding(top = 8.dp, end = 16.dp),
-        )
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WhatsAppContactButton()
+            LanguageSwitcher()
+        }
     }
 }
 
@@ -370,5 +383,34 @@ private fun ThumbCard(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onBackground,
         )
+    }
+}
+
+/** Opens the WhatsApp marketing chat link in the system browser. */
+@Composable
+private fun WhatsAppContactButton() {
+    val context = LocalContext.current
+    val whatsappCd = stringResource(R.string.whatsapp_contact_cd)
+    Surface(
+        onClick = {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/8619183991981"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(intent) }
+        },
+        shape = CircleShape,
+        color = Color.White.copy(alpha = 0.88f),
+        shadowElevation = 2.dp,
+        modifier = Modifier
+            .size(32.dp)
+            .semantics { contentDescription = whatsappCd },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Outlined.ChatBubbleOutline,
+                contentDescription = null,
+                tint = Color(0xFF17171C),
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
