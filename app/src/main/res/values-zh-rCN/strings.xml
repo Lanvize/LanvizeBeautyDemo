@@ -157,6 +157,13 @@
     <string name="home_sem_camera_entry">美颜相机入口</string>
     <string name="home_sem_editor_entry">编辑照片入口</string>
 
+    <!-- ============ Language Switcher ============ -->
+    <string name="language_switch_cd">切换语言</string>
+    <string name="language_short_zh">中文</string>
+    <string name="language_short_en">EN</string>
+    <string name="language_zh">简体中文</string>
+    <string name="language_en">English</string>
+
     <!-- ============ BeautyPanelSheet ============ -->
     <string name="panel_loading">加载中…</string>
     <string name="panel_no_filters">暂无滤镜（需联网鉴权）</string>

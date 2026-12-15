@@ -18,7 +18,7 @@ intended as sample code for developers who want to adopt the SDK.
 - **Video beauty**: pick a local video, loop preview with A/V sync, apply the same beauty panel, then export.
 - Covers the eight SDK capabilities: Face, Makeup, Style makeup, Filter, Effects, Color grading,
   Virtual background and Sticker.
-- **i18n**: English and Simplified Chinese UI (`values` / `values-zh-rCN`), following the system locale.
+- **i18n**: English and Simplified Chinese UI (`values` / `values-zh-rCN`), with an in-app language switch on the home page; manual selection wins, otherwise the system locale is followed.
 - Optional in-app update check.
 
 ## Prerequisites

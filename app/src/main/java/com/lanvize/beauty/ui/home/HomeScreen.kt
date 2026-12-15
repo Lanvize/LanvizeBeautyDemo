@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lanvize.beauty.R
 import com.lanvize.beauty.beauty.BeautyConfig
+import com.lanvize.beauty.ui.common.LanguageSwitcher
 import com.lanvize.beauty.ui.common.noRippleDebouncedClickable
 import com.qv.beauty.api.style.BeautyStyleType
 
@@ -104,6 +106,13 @@ fun HomeScreen(
                 StyleRow(onOpenStyle = onOpenStyle)
             }
         }
+        // Top-right language switch (Simplified Chinese / English); manual choice wins over system locale.
+        LanguageSwitcher(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(top = 8.dp, end = 16.dp),
+        )
     }
 }
 
